@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alex Panel · Comentarios y Cuentas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-[#09090b] text-zinc-100">
+
+  <header class="sticky top-0 z-20 flex items-center justify-between gap-2 px-4 py-3 border-b border-zinc-800/80 bg-[#09090b]/95 backdrop-blur">
+    <div class="flex items-center gap-2">
+      <span class="text-base font-semibold tracking-tight text-white">Panel Alex</span>
+      <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300">Recepción</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="tabCommentsBtn" type="button" class="px-3 py-1.5 text-xs rounded-lg bg-white text-black font-medium">
+        Comentarios <span id="badgeComments" class="ml-1 opacity-75">0</span>
+      </button>
+      <button id="tabAccountsBtn" type="button" class="px-3 py-1.5 text-xs rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800">
+        Cuentas <span id="badgeAccounts" class="ml-1 text-zinc-400">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-6 space-y-6">
+
+    <!-- SECCIÓN COMENTARIOS -->
+    <section id="sectionComments" class="space-y-4">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div>
+          <h1 class="text-lg font-semibold text-white">Comentarios recibidos</h1>
+          <p class="text-xs text-zinc-400 mt-0.5">Aquí llegan los comentarios enviados desde Alex para que los leas.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="exportCommentsBtn" type="button" class="px-3 py-1.5 text-xs rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800">
+            Exportar JSON
+          </button>
+          <button id="clearCommentsBtn" type="button" class="px-3 py-1.5 text-xs rounded-lg bg-zinc-900 border border-zinc-800 text-red-300 hover:bg-zinc-800">
+            Vaciar
+          </button>
+        </div>
+      </div>
+
+      <div id="commentsContainer" class="space-y-2.5"></div>
+    </section>
+
+    <!-- SECCIÓN CUENTAS -->
+    <section id="sectionAccounts" class="hidden space-y-4">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <div>
+          <h1 class="text-lg font-semibold text-white">Cuentas creadas</h1>
+          <p class="text-xs text-zinc-400 mt-0.5">Usuarios registrados con su nombre y clave.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="togglePinsBtn" type="button" class="px-3 py-1.5 text-xs rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800">
+            Mostrar claves
+          </button>
+          <button id="exportAccountsBtn" type="button" class="px-3 py-1.5 text-xs rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800">
+            Exportar JSON
+          </button>
+        </div>
+      </div>
+
+      <div id="accountsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+    </section>
+
+  </main>
+
+  <script>
+    const SHARED_COMMENTS_KEY = "alex_shared_inbox_comments";
+    const SHARED_ACCOUNTS_KEY = "alex_shared_inbox_accounts";
+    const LEGACY_USERS_KEY = "alex_v3_users";
+
+    let showPins = false;
+
+    function getComments() {
+      try {
+        return JSON.parse(localStorage.getItem(SHARED_COMMENTS_KEY) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function saveComments(list) {
+      localStorage.setItem(SHARED_COMMENTS_KEY, JSON.stringify(list));
+    }
+
+    function getAccounts() {
+      let shared = [];
+      try {
+        shared = JSON.parse(localStorage.getItem(SHARED_ACCOUNTS_KEY) || "[]");
+      } catch {
+        shared = [];
+      }
+      if (shared.length > 0) return shared;
+
+      try {
+        const legacy = JSON.parse(localStorage.getItem(LEGACY_USERS_KEY) || "[]");
+        return legacy.map((u) => ({
+          username: u.username,
+          pin: u.pin,
+          createdAt: u.createdAt || "Registro previo"
+        }));
+      } catch {
+        return [];
+      }
+    }
+
+    function updateBadges() {
+      document.getElementById("badgeComments").textContent = String(getComments().length);
+      document.getElementById("badgeAccounts").textContent = String(getAccounts().length);
+    }
+
+    function renderComments() {
+      const box = document.getElementById("commentsContainer");
+      const list = getComments();
+      updateBadges();
+      box.innerHTML = "";
+
+      if (list.length === 0) {
+        box.innerHTML = `<div class="p-5 rounded-2xl bg-[#111114] border border-zinc-800 text-xs text-zinc-500">Aún no ha llegado ningún comentario desde Alex.</div>`;
+        return;
+      }
+
+      list.forEach((c) => {
+        const card = document.createElement("div");
+        card.className = "p-4 rounded-2xl bg-[#111114] border border-zinc-800 space-y-1.5";
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+            <span class="font-medium text-zinc-200">${escapeHtml(c.user || "Anónimo")}</span>
+            <span>${escapeHtml(c.date || "")}</span>
+          </div>
+          <p class="text-sm text-zinc-200 whitespace-pre-wrap leading-relaxed">${escapeHtml(c.text || "")}</p>
+        `;
+        box.appendChild(card);
+      });
+    }
+
+    function renderAccounts() {
+      const box = document.getElementById("accountsContainer");
+      const list = getAccounts();
+      updateBadges();
+      box.innerHTML = "";
+
+      if (list.length === 0) {
+        box.innerHTML = `<div class="p-5 rounded-2xl bg-[#111114] border border-zinc-800 text-xs text-zinc-500 col-span-full">Aún no hay cuentas creadas.</div>`;
+        return;
+      }
+
+      list.forEach((acc) => {
+        const card = document.createElement("div");
+        card.className = "p-4 rounded-2xl bg-[#111114] border border-zinc-800 space-y-2";
+        const pinDisplay = showPins ? (acc.pin || "") : "•".repeat(Math.max(4, String(acc.pin || "").length));
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-semibold text-white">${escapeHtml(acc.username || "")}</span>
+            <span class="text-[11px] text-zinc-500">${escapeHtml(acc.createdAt || "")}</span>
+          </div>
+          <div class="text-xs text-zinc-300 bg-zinc-950 border border-zinc-800/90 rounded-xl px-3 py-2 font-mono">
+            Clave: ${escapeHtml(pinDisplay)}
+          </div>
+        `;
+        box.appendChild(card);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function downloadJson(filename, data) {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    const tabCommentsBtn = document.getElementById("tabCommentsBtn");
+    const tabAccountsBtn = document.getElementById("tabAccountsBtn");
+    const sectionComments = document.getElementById("sectionComments");
+    const sectionAccounts = document.getElementById("sectionAccounts");
+
+    tabCommentsBtn.addEventListener("click", () => {
+      sectionComments.classList.remove("hidden");
+      sectionAccounts.classList.add("hidden");
+      tabCommentsBtn.className = "px-3 py-1.5 text-xs rounded-lg bg-white text-black font-medium";
+      tabAccountsBtn.className = "px-3 py-1.5 text-xs rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800";
+      renderComments();
+    });
+
+    tabAccountsBtn.addEventListener("click", () => {
+      sectionAccounts.classList.remove("hidden");
+      sectionComments.classList.add("hidden");
+      tabAccountsBtn.className = "px-3 py-1.5 text-xs rounded-lg bg-white text-black font-medium";
+      tabCommentsBtn.className = "px-3 py-1.5 text-xs rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-200 hover:bg-zinc-800";
+      renderAccounts();
+    });
+
+    document.getElementById("togglePinsBtn").addEventListener("click", (e) => {
+      showPins = !showPins;
+      e.target.textContent = showPins ? "Ocultar claves" : "Mostrar claves";
+      renderAccounts();
+    });
+
+    document.getElementById("exportCommentsBtn").addEventListener("click", () => {
+      downloadJson("alex-comentarios.json", getComments());
+    });
+
+    document.getElementById("exportAccountsBtn").addEventListener("click", () => {
+      downloadJson("alex-cuentas.json", getAccounts());
+    });
+
+    document.getElementById("clearCommentsBtn").addEventListener("click", () => {
+      saveComments([]);
+      renderComments();
+    });
+
+    window.addEventListener("storage", () => {
+      renderComments();
+      renderAccounts();
+    });
+
+    renderComments();
+    renderAccounts();
+  </script>
+</body>
+</html>
